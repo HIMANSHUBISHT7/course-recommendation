@@ -2,6 +2,7 @@ import streamlit as st
 import pickle
 import pandas as pd
 import os
+import re
 from difflib import get_close_matches
 
 # File paths (update these only if your files are elsewhere)
@@ -29,7 +30,13 @@ def load_data(course_data_path, similarity_path):
 # Fuzzy match course name
 def get_closest_course_name(user_input, course_data):
     course_data['course_name_lower'] = course_data['Course Name'].str.lower()
-    matches = get_close_matches(user_input.lower(), course_data['course_name_lower'].tolist(), n=1, cutoff=0.6)
+    query = user_input.strip().lower()
+    if not query:
+        return None
+    names = course_data['course_name_lower']
+    matches = get_close_matches(query, names.tolist(), n=1, cutoff=0.6)
+    if not matches:  # whole-title matching misses short keywords such as "ai"
+        matches = names[names.str.contains(rf"(?<!\w){re.escape(query)}(?!\w)", na=False)].tolist()
     return matches[0] if matches else None
 
 # Recommend similar courses
@@ -39,12 +46,17 @@ def recommend_courses(course, course_data, similarity_matrix):
         return None
 
     index = course_data[course_data['course_name_lower'] == course].index[0]
-    distances = similarity_matrix[index]
-    similar_courses = sorted(list(enumerate(distances)), reverse=True, key=lambda x: x[1])[1:6]
+    ranked = sorted(enumerate(similarity_matrix[index]), reverse=True, key=lambda x: x[1])
+    # the dataset repeats some titles: keep one of each, and never the searched course itself
+    first_of_title = {}
+    for i, _ in ranked:
+        first_of_title.setdefault(course_data['course_name_lower'].iat[i], i)
+    first_of_title.pop(course, None)
+    similar_courses = list(first_of_title.values())[:5]
 
     recommendations = []
     for i in similar_courses:
-        recommended_course = course_data.iloc[i[0]]
+        recommended_course = course_data.iloc[i]
         recommendations.append({
             'course_name': recommended_course['Course Name'],
             'course_url': recommended_course['Course URL'],

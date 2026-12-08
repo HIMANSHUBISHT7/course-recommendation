@@ -10,12 +10,10 @@ precomputed similarity matrix with fuzzy matching on the course name.
 pip install -r requirements.txt
 streamlit run main.py
 ```
+Test with `pip install pytest && pytest`.
 
-## Files
-- `main.py`: the app, using `Coursera.csv` and `similarity.pkl`.
-- `app.py`: an earlier version. It expects columns that the CSV files here do not have, and
-  contains a hard-coded local path, so it does not run as is.
+`main.py` is the app. It uses `Coursera.csv` and `similarity.pkl`.
 
 ## Known limitations
 - The code that built `similarity.pkl` (about 95 MB) is not in this repository.
-- No tests.
+- Search matches course titles only, not descriptions or skills.
