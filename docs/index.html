@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Course recommender</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="Search a Coursera course and see five similar ones.">
+<style>
+  :root { color-scheme: light dark; --bg: #f6f7fb; --surface: #fff; --ink: #0f172a; --muted: #475569; --line: #dfe3ec; --accent: #4338ca; --accent-ink: #fff; --accent-soft: #eef0ff; --edge: #838da3; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0b1020; --surface: #131a2e; --ink: #e8ecf6; --muted: #a3afc6; --line: #26304a; --accent: #9aa8ff; --accent-ink: #0b1020; --accent-soft: #1d2547; --edge: #5f6d91; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 48px; }
+  .stripe { width: 80px; height: 6px; border-radius: 99px; background: linear-gradient(90deg, #0ea5e9, #6366f1, #f43f5e); }
+  h1 { margin: 16px 0 4px; font-size: clamp(1.7rem, 5vw, 2.3rem); line-height: 1.15; }
+  p { margin: 0; }
+  .muted { color: var(--muted); }
+  label { display: block; margin: 24px 0 6px; font-weight: 600; }
+  input { width: 100%; padding: 12px 14px; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--edge); border-radius: 12px; }
+  input:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+  button { padding: 6px 12px; font: inherit; font-size: .9rem; text-align: left; color: var(--ink); background: var(--accent-soft); border: 1px solid transparent; border-radius: 99px; cursor: pointer; }
+  button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  h2 { font-size: 1.05rem; margin: 28px 0 12px; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  li { padding: 16px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow-wrap: anywhere; }
+  li a { color: var(--accent); font-weight: 600; font-size: 1.05rem; }
+  li .muted { font-size: .9rem; }
+  footer { margin-top: 32px; font-size: .9rem; }
+  footer a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="stripe" aria-hidden="true"></div>
+  <h1>Course recommender</h1>
+  <p class="muted">Search for a Coursera course and see five that are similar to it.</p>
+
+  <label for="q">Course name or keywords</label>
+  <input id="q" type="search" placeholder="Try: python, machine learning, marketing" autocomplete="off" disabled>
+  <div id="matches" class="chips" role="group" aria-label="Matching courses"></div>
+
+  <p id="status" class="muted" role="status" style="margin-top:16px">Loading courses…</p>
+  <h2 id="heading" hidden></h2>
+  <ul id="results"></ul>
+
+  <footer class="muted">Results are precomputed from the similarity model in this project.
+    <a href="https://github.com/HIMANSHUBISHT7/course-recommendation">View the code</a></footer>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const make = (tag, text, className) => Object.assign(document.createElement(tag), { textContent: text, className: className || '' });
+let data;
+
+// Every typed word must start a word in the title; whole-word matches and short titles come first.
+function search(query) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!words.length) return [];
+  const starts = words.map((w) => new RegExp('(^|[^a-z0-9])' + w));
+  const whole = words.map((w) => new RegExp('(^|[^a-z0-9])' + w + '($|[^a-z0-9])'));
+  const hits = [];
+  data.courses.forEach(([name], i) => {
+    const title = name.toLowerCase();
+    if (starts.every((r) => r.test(title))) hits.push([whole.filter((r) => r.test(title)).length, name.length, i]);
+  });
+  return hits.sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 8).map((h) => h[2]);
+}
+
+function show(index) {
+  for (const b of $('matches').children) b.setAttribute('aria-pressed', String(b.dataset.index === String(index)));
+  $('heading').textContent = 'Similar to “' + data.courses[index][0] + '”';
+  $('heading').hidden = false;
+  $('results').replaceChildren(...data.similar[index].map((i) => {
+    const [name, university, url, description] = data.courses[i];
+    const link = make('a', name);
+    if (url.startsWith('https://')) Object.assign(link, { href: url, target: '_blank', rel: 'noopener' });
+    const item = document.createElement('li');
+    item.append(link, make('p', university, 'muted'), make('p', description));
+    return item;
+  }));
+}
+
+function update() {
+  const hits = search($('q').value);
+  $('matches').replaceChildren(...hits.map((i) => {
+    const b = make('button', data.courses[i][0]);
+    b.type = 'button';
+    b.dataset.index = i;
+    b.onclick = () => show(i);
+    return b;
+  }));
+  $('status').textContent = !$('q').value.trim() ? data.courses.length + ' courses ready to search.'
+    : hits.length ? '' : 'No course title matches. Check the spelling or try another word.';
+  if (hits.length) return show(hits[0]);
+  $('heading').hidden = true;
+  $('results').replaceChildren();
+}
+
+fetch('courses.json')
+  .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then((json) => { data = json; $('q').disabled = false; $('q').oninput = update; update(); $('q').focus(); })
+  .catch(() => { $('status').textContent = 'The course list could not be loaded. Refresh to try again.'; });
+</script>
+</body>
+</html>
